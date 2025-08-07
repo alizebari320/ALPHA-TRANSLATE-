@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ku-badini">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ئەلڤا وەرگێڕ v1</title>
+<style>
+:root{
+  --bg:#e8e8e8;
+  --card:rgba(255,255,255,.45);
+  --blur:blur(20px);
+  --accent:#007bff;
+  --text:#111;
+  --border:rgba(255,255,255,.18);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#121212;
+    --card:rgba(30,30,30,.55);
+    --text:#eee;
+    --border:rgba(255,255,255,.08);
+  }
+}
+*{margin:0;padding:0;box-sizing:border-box;font-family:
+'Inter','Noto Sans Arabic',Tahoma,sans-serif}
+body{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);padding:1rem;animation:fadeIn 1s}
+.container{max-width:700px;width:100%;display:grid;gap:1.2rem;animation:slideUp .8s}
+h1{text-align:center;font-weight:700;font-size:2.2rem;color:var(--accent);letter-spacing:1px}
+.notice{background:#fff3cd;color:#856404;border:1px solid #ffeaa7;border-radius:12px;padding:.75rem 1rem;font-size:.9rem;text-align:center;direction:rtl}
+.card{background:var(--card);border-radius:20px;border:1px solid var(--border);backdrop-filter:var(--blur);padding:1.5rem}
+textarea{width:100%;min-height:120px;font-size:1.15rem;padding:.75rem;border:none;outline:none;resize:vertical;background:transparent;color:var(--text);direction:rtl}
+select{width:100%;padding:.6rem;font-size:1rem;border-radius:12px;border:1px solid var(--border);background:transparent;color:var(--text);margin:.5rem 0}
+.output{min-height:120px;font-size:1.5rem;line-height:1.8;word-break:break-word;color:var(--text);direction:rtl}
+.controls{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.8rem}
+button{cursor:pointer;border:none;padding:.6rem 1rem;border-radius:12px;font-size:.9rem;background:var(--accent);color:#fff;transition:transform .15s}
+button:hover{transform:scale(1.05)}
+button:active{transform:scale(.95)}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(100px);background:#28a745;color:#fff;padding:.6rem 1rem;border-radius:8px;transition:transform .3s}
+.toast.show{transform:translateX(-50%) translateY(0)}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes slideUp{from{transform:translateY(30px);opacity:0}to{transform:translateY(0);opacity:1}}
+@media(max-width:600px){h1{font-size:1.8rem}}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>ئەلڤا وەرگێڕ v1</h1>
+
+  <!-- BADINI NOTICE -->
+  <div class="notice">
+    ئەڤ مالپەرە ب تەمامی ب کوردییا بادینی کار ناکەت؛ ئەم هێشتا ل سەر باشکرنا وێ کار دکەین.
+  </div>
+
+  <!-- INPUT -->
+  <div class="card">
+    <textarea id="src" placeholder="ل ڤێرێ بنڤێسە…"></textarea>
+    <select id="lang">
+      <option value="en">🇬🇧 ئینگلیزی</option>
+      <option value="ckb">🇹🇯 سۆرانی</option>
+      <option value="ku">🇹🇯 کورمانجی</option>
+      <option value="ku-ar">🇹🇯 کوردییا بادینی</option>
+    </select>
+  </div>
+
+  <!-- RESULT -->
+  <div class="card">
+    <div id="tgt" class="output"></div>
+    <div class="controls">
+      <button onclick="copyResult()">📋 کۆپی بکە</button>
+      <button onclick="speakText()">🔊 بخوینە</button>
+      <button onclick="clearAll()">🗑 پاقژ بکە</button>
+    </div>
+  </div>
+</div>
+
+<!-- toast -->
+<div id="toast" class="toast">کۆپی کر!</div>
+
+<script>
+/* Latin → Arabic mapping */
+const map = {
+  'a':'ا','b':'ب','c':'ج','ç':'چ','d':'د','e':'ە','f':'ف','g':'گ','ğ':'غ','h':'ه','i':'ی','î':'ی','ı':'ی','j':'ژ',
+  'k':'ک','l':'ل','m':'م','n':'ن','o':'ۆ','ö':'ۆ','p':'پ','q':'ق','r':'ر','s':'س','ş':'ش','t':'ت','u':'و',
+  'û':'وو','ü':'و','v':'ڤ','w':'و','x':'خ','y':'ی','z':'ز','ê':'ێ','’':'ع'
+};
+function lat2ar(t){
+  t = t.replace(/gh/g,'غ').replace(/ch/g,'چ').replace(/sh/g,'ش').replace(/zh/g,'ژ');
+  return t.replace(/[abcçdefghijklmnoprstuvxyzğışöûüê’‘]/gi, c => map[c.toLowerCase()] || c);
+}
+
+/* Translator */
+const srcEl=document.getElementById('src'), tgtEl=document.getElementById('tgt'), langEl=document.getElementById('lang');
+let timer;
+[srcEl,langEl].forEach(el=>el.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(translateNow,200);}));
+
+const endpoints=['https://translate.googleapis.com/translate_a/single?client=gtx','https://clients5.google.com/translate_a/t?client=dict-chrome-ex'];
+let epIndex=0;
+
+async function translateNow(){
+  const text=srcEl.value.trim(); if(!text){tgtEl.textContent='';return;}
+  const to=langEl.value, target=(to==='ku-ar')?'ku':to;
+  const url=`${endpoints[epIndex]}&sl=auto&tl=${target}&dt=t&q=${encodeURIComponent(text)}`;
+  try{
+    const res=await fetch(url); if(!res.ok) throw new Error('fail');
+    const json=await res.json();
+    let result=Array.isArray(json[0])?json[0].map(x=>x[0]).join(''):json.sentences.map(s=>s.trans).join('');
+    if(to==='ku-ar') result=lat2ar(result);
+    tgtEl.textContent=result;
+  }catch{epIndex=(epIndex+1)%endpoints.length; tgtEl.textContent='هەوڵدان…';}
+}
+
+/* Helpers */
+function copyResult(){navigator.clipboard.writeText(tgtEl.textContent).then(()=>{const t=document.getElementById('toast');t.textContent='کۆپی کر!';t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1500);});}
+function speakText(){const u=new SpeechSynthesisUtterance(tgtEl.textContent); u.lang='ku'; speechSynthesis.speak(u);}
+function clearAll(){srcEl.value=''; tgtEl.textContent='';}
+</script>
+</body>
+</html>
+
